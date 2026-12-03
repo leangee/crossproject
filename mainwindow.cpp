@@ -1,12 +1,14 @@
 #include "mainwindow.h"
 #include "shoppinglistmodel.h"
 
+#include <QAbstractAnimation>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
+#include <QFont>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -22,6 +24,7 @@
 #include <QSortFilterProxyModel>
 #include <QStandardItem>
 #include <QStandardItemModel>
+#include <QTextStream>
 #include <QVBoxLayout>
 #include <QWidget>
 
