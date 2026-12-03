@@ -58,7 +58,7 @@ MainWindow::MainWindow(QWidget *parent)
 {
     qDebug() << "MainWindow created";
     setWindowTitle("Список покупок");
-    resize(520, 540);
+    resize(760, 900);
 
     QWidget *central = new QWidget(this);
     setCentralWidget(central);
@@ -113,7 +113,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Дополнительные вкладки объединяют практические темы лабораторных 4–8.
     auto *labFeatures = new LabFeaturesWidget(central);
-    labFeatures->setMinimumHeight(360);
+    labFeatures->setMinimumHeight(420);
     mainLayout->addWidget(labFeatures);
 
     connect(addButton, &QPushButton::clicked,
