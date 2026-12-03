@@ -2,6 +2,12 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QColorDialog>
+#include <QAbstractItemView>
+#include <QPalette>
+#include <QPen>
+#include <QRect>
+#include <QSize>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -315,3 +321,5 @@ LabFeaturesWidget::LabFeaturesWidget(QWidget *parent) : QWidget(parent)
     });
     tabs->addTab(animation,"ЛР8 · Анимация");
 }
+
+#include "labfeatures.moc"
