@@ -3,14 +3,15 @@
 
 #include <QMainWindow>
 #include <QMetaObject>
-#include <QPointer>
-#include <QTimer>
 
-class QLineEdit;
-class QListWidget;
 class QLabel;
-class QWidget;
+class QLineEdit;
+class QListView;
+class QStandardItemModel;
+class QSortFilterProxyModel;
+class QTimer;
 class ShoppingListModel;
+class ProgressWidget;
 
 class MainWindow : public QMainWindow
 {
@@ -20,30 +21,30 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private slots:
     void addCurrentItem();
     void removeSelectedItem();
     void showError(const QString &message);
-    void moveInputField();
-    void deleteTemporaryPanel();
-    void toggleNotificationTarget();
+    void saveList();
+    void clearList();
 
 private:
-    void refreshList();
+    void updateProgress();
+    void showNotification(const QString &message);
 
     ShoppingListModel *m_model;
-    QWidget *m_inputPanel;
-    QWidget *m_alternatePanel;
-    QPointer<QWidget> m_temporaryPanel;
+    QStandardItemModel *m_itemModel;
+    QSortFilterProxyModel *m_proxyModel;
     QLineEdit *m_itemEdit;
-    QListWidget *m_itemList;
+    QLineEdit *m_searchEdit;
+    QLineEdit *m_quantityEdit;
+    QListView *m_itemList;
     QLabel *m_countLabel;
     QLabel *m_statusLabel;
-    QLabel *m_clockLabel;
-    QTimer m_clockTimer;
-    QMetaObject::Connection m_itemAddedNotificationConn;
-    bool m_inputIsInAlternatePanel;
-    bool m_notificationsInTitle;
+    ProgressWidget *m_progress;
 };
 
 #endif // MAINWINDOW_H
