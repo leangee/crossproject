@@ -8,8 +8,10 @@ TARGET = ShoppingList
 SOURCES += \
     main.cpp \
     mainwindow.cpp \
-    shoppinglistmodel.cpp
+    shoppinglistmodel.cpp \
+    labfeatures.cpp
 
 HEADERS += \
     mainwindow.h \
-    shoppinglistmodel.h
+    shoppinglistmodel.h \
+    labfeatures.h
