@@ -12,6 +12,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QListView>
 #include <QPushButton>
 #include <QSlider>
@@ -280,6 +282,7 @@ LabFeaturesWidget::LabFeaturesWidget(QWidget *parent) : QWidget(parent)
     // ЛР7 — числовой фильтр и горячие клавиши уровня приложения.
     auto *events = new QWidget(tabs); auto *el = new QVBoxLayout(events);
     auto *number = new QLineEdit(events); number->setPlaceholderText("Только цифры");
+    number->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]*"), number));
     auto *eventStatus = new QLabel("Ctrl+S — сохранить, Ctrl+N — очистить, Ctrl+F — найти",events);
     el->addWidget(number); el->addWidget(eventStatus);
     auto *numeric = new NumericInputFilter(events); number->installEventFilter(numeric);
