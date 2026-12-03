@@ -25,6 +25,7 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QGraphicsOpacityEffect>
+#include <QDialog>
 #include <QPropertyAnimation>
 #include <QParallelAnimationGroup>
 #include <QSequentialAnimationGroup>
@@ -290,7 +291,10 @@ LabFeaturesWidget::LabFeaturesWidget(QWidget *parent) : QWidget(parent)
 
     // ЛР8 — спиннер, opacity и группы анимаций.
     auto *animation = new QWidget(tabs); auto *al = new QVBoxLayout(animation);
-    auto *spinner = new ShoppingSpinner(animation); spinner->hide();
+    auto *scene = new QWidget(animation); scene->setMinimumHeight(150);
+    scene->setStyleSheet("background:#f1f3f5;border:1px solid #d5d9dd;");
+    al->addWidget(scene);
+    auto *spinner = new ShoppingSpinner(scene); spinner->move(230,38); spinner->hide();
     auto *animButtons = new QHBoxLayout;
     auto *spin = new QPushButton("Старт / стоп",animation);
     auto *fade = new QPushButton("Плавное появление",animation);
