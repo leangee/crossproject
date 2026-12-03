@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTime>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -61,7 +62,6 @@ MainWindow::MainWindow(QWidget *parent)
     resize(760, 900);
 
     QWidget *central = new QWidget(this);
-    setCentralWidget(central);
     QVBoxLayout *mainLayout = new QVBoxLayout(central);
 
     QLabel *title = new QLabel("Мой список покупок", central);
@@ -157,6 +157,12 @@ MainWindow::MainWindow(QWidget *parent)
                 [this](const QString &name) {
                     m_statusLabel->setText("Добавлен товар: " + name);
                 });
+
+    // Весь интерфейс прокручивается, чтобы нижние вкладки лабораторных были доступны.
+    auto *scrollArea = new QScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setWidget(central);
+    setCentralWidget(scrollArea);
 }
 
 MainWindow::~MainWindow()
