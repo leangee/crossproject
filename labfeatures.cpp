@@ -165,6 +165,7 @@ class ShoppingSpinner : public QWidget
 {
     Q_OBJECT
     Q_PROPERTY(int angle READ angle WRITE setAngle)
+    Q_PROPERTY(QColor spinColor READ spinColor WRITE setSpinColor)
 public:
     explicit ShoppingSpinner(QWidget *parent = nullptr) : QWidget(parent) {
         setFixedSize(72, 72);
@@ -175,6 +176,8 @@ public:
     }
     int angle() const { return m_angle; }
     void setAngle(int value) { m_angle = value; update(); }
+    QColor spinColor() const { return m_color; }
+    void setSpinColor(const QColor &value) { m_color = value; update(); }
     void start() { show(); m_anim->start(); }
     void stop() { m_anim->stop(); }
 protected:
@@ -183,7 +186,7 @@ protected:
         p.save(); p.translate(rect().center()); p.rotate(m_angle);
         for (int i=0; i<12; ++i) {
             p.save(); p.rotate(i*30);
-            QColor c("#2878c8"); c.setAlpha(35 + i*18);
+            QColor c = m_color; c.setAlpha(35 + i*18);
             p.setPen(Qt::NoPen); p.setBrush(c);
             p.drawEllipse(QRect(-3,-25,6,6)); p.restore();
         }
@@ -191,6 +194,7 @@ protected:
     }
 private:
     int m_angle = 0;
+    QColor m_color = QColor("#2878c8");
     QPropertyAnimation *m_anim = nullptr;
 };
 
@@ -291,10 +295,13 @@ LabFeaturesWidget::LabFeaturesWidget(QWidget *parent) : QWidget(parent)
     auto *spin = new QPushButton("Старт / стоп",animation);
     auto *fade = new QPushButton("Плавное появление",animation);
     auto *group = new QPushButton("Группа анимаций",animation);
+    auto *spinColor = new QPushButton("Цвет спиннера",animation);
+    auto *notify = new QPushButton("Уведомление",animation);
+    auto *dialog = new QPushButton("Диалог",animation);
     auto *box = new QLabel("Анимируемый блок",animation);
     box->setAlignment(Qt::AlignCenter); box->setMinimumSize(120,50);
     box->setStyleSheet("background:#e67e22;border-radius:6px;color:white;");
-    animButtons->addWidget(spin); animButtons->addWidget(fade); animButtons->addWidget(group);
+    animButtons->addWidget(spin); animButtons->addWidget(fade); animButtons->addWidget(group);\n    animButtons->addWidget(spinColor); animButtons->addWidget(notify); animButtons->addWidget(dialog);
     al->addLayout(animButtons); al->addWidget(spinner,0,Qt::AlignHCenter); al->addWidget(box,0,Qt::AlignLeft);
     connect(spin,&QPushButton::clicked,animation,[spinner] {
         if(spinner->isVisible()) { spinner->stop(); spinner->hide(); }
@@ -305,6 +312,47 @@ LabFeaturesWidget::LabFeaturesWidget(QWidget *parent) : QWidget(parent)
         auto *a=new QPropertyAnimation(fx,"opacity",box);
         a->setDuration(450); a->setStartValue(0.15); a->setEndValue(1.0);
         a->setEasingCurve(QEasingCurve::OutQuad); a->start(QAbstractAnimation::DeleteWhenStopped);
+    });
+    connect(spinColor,&QPushButton::clicked,animation,[spinner] {
+        static bool alternate=false; alternate=!alternate;
+        auto *a=new QPropertyAnimation(spinner,"spinColor",spinner);
+        a->setDuration(700); a->setStartValue(spinner->spinColor());
+        a->setEndValue(alternate ? QColor("#e74c3c") : QColor("#2878c8"));
+        a->setEasingCurve(QEasingCurve::InOutQuad); a->start(QAbstractAnimation::DeleteWhenStopped);
+    });
+    connect(notify,&QPushButton::clicked,animation,[animation] {
+        auto *note=new QLabel("Список покупок обновлён",animation);
+        note->setStyleSheet("background:#34495e;color:white;padding:8px;border-radius:6px;");
+        note->adjustSize();
+        const QRect target(animation->width()-note->width()-12,12,note->width(),note->height());
+        const QRect outside(animation->width(),12,note->width(),note->height());
+        note->setGeometry(outside); auto *fx=new QGraphicsOpacityEffect(note);
+        note->setGraphicsEffect(fx); note->show(); note->raise();
+        auto *seq=new QSequentialAnimationGroup(note);
+        auto *slide=new QPropertyAnimation(note,"geometry"); slide->setDuration(350);
+        slide->setStartValue(outside); slide->setEndValue(target); slide->setEasingCurve(QEasingCurve::OutCubic);
+        auto *fadeNote=new QPropertyAnimation(fx,"opacity"); fadeNote->setDuration(300);
+        fadeNote->setStartValue(1.0); fadeNote->setEndValue(0.0);
+        seq->addAnimation(slide); seq->addPause(1200); seq->addAnimation(fadeNote);
+        QObject::connect(seq,&QSequentialAnimationGroup::finished,note,&QWidget::deleteLater);
+        seq->start(QAbstractAnimation::DeleteWhenStopped);
+    });
+    connect(dialog,&QPushButton::clicked,animation,[animation] {
+        auto *window=new QDialog(animation); window->setAttribute(Qt::WA_DeleteOnClose);
+        window->setWindowTitle("Плавное появление");
+        auto *layout=new QVBoxLayout(window);
+        layout->addWidget(new QLabel("Диалог с анимированной прозрачностью",window));
+        auto *close=new QPushButton("Закрыть",window); layout->addWidget(close);
+        window->setWindowOpacity(0.0); window->show();
+        auto *in=new QPropertyAnimation(window,"windowOpacity",window);
+        in->setDuration(350); in->setStartValue(0.0); in->setEndValue(1.0);
+        in->setEasingCurve(QEasingCurve::InOutQuad); in->start(QAbstractAnimation::DeleteWhenStopped);
+        QObject::connect(close,&QPushButton::clicked,window,[window] {
+            auto *out=new QPropertyAnimation(window,"windowOpacity",window);
+            out->setDuration(300); out->setStartValue(window->windowOpacity()); out->setEndValue(0.0);
+            QObject::connect(out,&QPropertyAnimation::finished,window,&QDialog::close);
+            out->start(QAbstractAnimation::DeleteWhenStopped);
+        });
     });
     connect(group,&QPushButton::clicked,animation,[box] {
         auto *seq=new QSequentialAnimationGroup(box);
