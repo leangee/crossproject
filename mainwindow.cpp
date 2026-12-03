@@ -1,256 +1,277 @@
 #include "mainwindow.h"
 #include "shoppinglistmodel.h"
-#include "labfeatures.h"
 
-#include <QDebug>
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QCheckBox>
+#include <QEvent>
+#include <QFile>
+#include <QFileDialog>
+#include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
+#include <QListView>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPropertyAnimation>
 #include <QPushButton>
-#include <QScrollArea>
-#include <QTime>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
+#include <QSortFilterProxyModel>
+#include <QStandardItem>
+#include <QStandardItemModel>
 #include <QVBoxLayout>
 #include <QWidget>
 
-// Небольшие классы нужны, чтобы видеть создание и уничтожение виджетов.
-class TrackedWidget : public QWidget
+// Прогресс списка рисуется средствами QPainter.
+class ProgressWidget : public QWidget
 {
 public:
-    explicit TrackedWidget(const QString &objectName, QWidget *parent = nullptr)
-        : QWidget(parent)
+    explicit ProgressWidget(QWidget *parent = nullptr) : QWidget(parent)
     {
-        setObjectName(objectName);
-        qDebug() << objectName << "created";
+        setMinimumHeight(24);
     }
 
-    ~TrackedWidget() override
+    void setProgress(int done, int total)
     {
-        qDebug() << objectName() << "destroyed";
-    }
-};
-
-class TrackedLineEdit : public QLineEdit
-{
-public:
-    explicit TrackedLineEdit(QWidget *parent = nullptr) : QLineEdit(parent)
-    {
-        qDebug() << "Item input created";
+        m_done = done;
+        m_total = total;
+        update();
     }
 
-    ~TrackedLineEdit() override
+protected:
+    void paintEvent(QPaintEvent *) override
     {
-        qDebug() << "Item input destroyed";
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QRect bar(0, 4, width(), 14);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor("#e5e7eb"));
+        painter.drawRoundedRect(bar, 7, 7);
+
+        const int percent = m_total > 0 ? (width() * m_done / m_total) : 0;
+        painter.setBrush(QColor("#36a269"));
+        painter.drawRoundedRect(QRect(0, 4, percent, 14), 7, 7);
     }
+
+private:
+    int m_done = 0;
+    int m_total = 0;
 };
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
       m_model(new ShoppingListModel(this)),
-      m_inputPanel(nullptr),
-      m_alternatePanel(nullptr),
-      m_itemEdit(nullptr),
-      m_itemList(nullptr),
-      m_countLabel(nullptr),
-      m_statusLabel(nullptr),
-      m_clockLabel(nullptr),
-      m_inputIsInAlternatePanel(false),
-      m_notificationsInTitle(false)
+      m_itemModel(new QStandardItemModel(this)),
+      m_proxyModel(new QSortFilterProxyModel(this))
 {
-    qDebug() << "MainWindow created";
     setWindowTitle("Список покупок");
-    resize(760, 900);
+    resize(620, 680);
 
-    QWidget *central = new QWidget(this);
-    QVBoxLayout *mainLayout = new QVBoxLayout(central);
+    auto *central = new QWidget(this);
+    auto *layout = new QVBoxLayout(central);
 
-    QLabel *title = new QLabel("Мой список покупок", central);
-    mainLayout->addWidget(title);
+    auto *title = new QLabel("Мой список покупок", central);
+    QFont titleFont = title->font();
+    titleFont.setPointSize(titleFont.pointSize() + 3);
+    titleFont.setBold(true);
+    title->setFont(titleFont);
+    layout->addWidget(title);
 
-    m_inputPanel = new TrackedWidget("InputPanel", central);
-    QHBoxLayout *inputLayout = new QHBoxLayout(m_inputPanel);
-    m_itemEdit = new TrackedLineEdit(m_inputPanel);
+    auto *addLayout = new QHBoxLayout;
+    m_itemEdit = new QLineEdit(central);
     m_itemEdit->setPlaceholderText("Название товара");
-    QPushButton *addButton = new QPushButton("Добавить", m_inputPanel);
-    inputLayout->addWidget(m_itemEdit);
-    inputLayout->addWidget(addButton);
-    mainLayout->addWidget(m_inputPanel);
+    m_quantityEdit = new QLineEdit(central);
+    m_quantityEdit->setPlaceholderText("Кол-во");
+    m_quantityEdit->setMaximumWidth(85);
+    m_quantityEdit->setText("1");
+    m_quantityEdit->setValidator(new QRegularExpressionValidator(
+        QRegularExpression("[1-9][0-9]{0,2}"), m_quantityEdit));
+    auto *addButton = new QPushButton("Добавить", central);
+    addLayout->addWidget(m_itemEdit, 1);
+    addLayout->addWidget(m_quantityEdit);
+    addLayout->addWidget(addButton);
+    layout->addLayout(addLayout);
 
-    m_alternatePanel = new TrackedWidget("AlternatePanel", central);
-    QHBoxLayout *alternateLayout = new QHBoxLayout(m_alternatePanel);
-    QLabel *alternateLabel = new QLabel("Дополнительная область:", m_alternatePanel);
-    alternateLayout->addWidget(alternateLabel);
-    mainLayout->addWidget(m_alternatePanel);
+    m_searchEdit = new QLineEdit(central);
+    m_searchEdit->setPlaceholderText("Поиск по списку...");
+    layout->addWidget(m_searchEdit);
 
-    m_itemList = new QListWidget(central);
-    mainLayout->addWidget(m_itemList);
+    m_proxyModel->setSourceModel(m_itemModel);
+    m_proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
+    m_proxyModel->setFilterKeyColumn(0);
 
-    QHBoxLayout *actionsLayout = new QHBoxLayout;
-    QPushButton *removeButton = new QPushButton("Удалить выбранный", central);
-    QPushButton *moveButton = new QPushButton("Переместить поле", central);
-    actionsLayout->addWidget(removeButton);
-    actionsLayout->addWidget(moveButton);
-    mainLayout->addLayout(actionsLayout);
+    m_itemList = new QListView(central);
+    m_itemList->setModel(m_proxyModel);
+    m_itemList->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_itemList->setSelectionMode(QAbstractItemView::SingleSelection);
+    layout->addWidget(m_itemList, 1);
 
-    m_countLabel = new QLabel("Товаров: 0", central);
-    m_statusLabel = new QLabel("Готово", central);
-    m_clockLabel = new QLabel(central);
-    mainLayout->addWidget(m_countLabel);
-    mainLayout->addWidget(m_statusLabel);
-    mainLayout->addWidget(m_clockLabel);
+    auto *actions = new QHBoxLayout;
+    auto *removeButton = new QPushButton("Удалить выбранный", central);
+    auto *clearButton = new QPushButton("Очистить список", central);
+    actions->addWidget(removeButton);
+    actions->addWidget(clearButton);
+    layout->addLayout(actions);
 
-    QPushButton *notificationButton =
-        new QPushButton("Куда выводить уведомления о добавлении", central);
-    mainLayout->addWidget(notificationButton);
+    m_countLabel = new QLabel("Куплено: 0 из 0", central);
+    layout->addWidget(m_countLabel);
+    m_progress = new ProgressWidget(central);
+    layout->addWidget(m_progress);
 
-    // Временная панель нужна для демонстрации deleteLater() и QPointer.
-    m_temporaryPanel = new TrackedWidget("TemporaryPanel", central);
-    QHBoxLayout *temporaryLayout = new QHBoxLayout(m_temporaryPanel);
-    temporaryLayout->addWidget(new QLabel("Временная панель", m_temporaryPanel));
-    QPushButton *deletePanelButton = new QPushButton("Удалить временную панель", central);
-    mainLayout->addWidget(m_temporaryPanel);
-    mainLayout->addWidget(deletePanelButton);
+    m_statusLabel = new QLabel("Готово  |  Ctrl+S — сохранить  |  Ctrl+N — очистить  |  Ctrl+F — поиск", central);
+    m_statusLabel->setWordWrap(true);
+    layout->addWidget(m_statusLabel);
 
-    // Дополнительные вкладки объединяют практические темы лабораторных 4–8.
-    auto *labFeatures = new LabFeaturesWidget(central);
-    labFeatures->setMinimumHeight(420);
-    mainLayout->addWidget(labFeatures);
+    setCentralWidget(central);
 
-    connect(addButton, &QPushButton::clicked,
-            this, &MainWindow::addCurrentItem);
-    connect(m_itemEdit, &QLineEdit::returnPressed,
-            this, &MainWindow::addCurrentItem);
-    connect(removeButton, &QPushButton::clicked,
-            this, &MainWindow::removeSelectedItem);
-    connect(moveButton, &QPushButton::clicked,
-            this, &MainWindow::moveInputField);
-    connect(deletePanelButton, &QPushButton::clicked,
-            this, &MainWindow::deleteTemporaryPanel);
-    connect(notificationButton, &QPushButton::clicked,
-            this, &MainWindow::toggleNotificationTarget);
+    connect(addButton, &QPushButton::clicked, this, &MainWindow::addCurrentItem);
+    connect(m_itemEdit, &QLineEdit::returnPressed, this, &MainWindow::addCurrentItem);
+    connect(removeButton, &QPushButton::clicked, this, &MainWindow::removeSelectedItem);
+    connect(clearButton, &QPushButton::clicked, this, &MainWindow::clearList);
+    connect(m_searchEdit, &QLineEdit::textChanged,
+            m_proxyModel, &QSortFilterProxyModel::setFilterFixedString);
 
-    // Один сигнал модели подключён к нескольким обработчикам.
-    connect(m_model, &ShoppingListModel::itemAdded,
-            this, [this](const QString &) { refreshList(); });
-    connect(m_model, &ShoppingListModel::itemAdded,
-            this, [](const QString &name) {
-                qDebug() << "Событие добавления товара:" << name;
-            });
-    connect(m_model, &ShoppingListModel::itemRemoved,
-            this, [this](const QString &) { refreshList(); });
-    connect(m_model, &ShoppingListModel::itemCountChanged,
-            this, [this](int count) {
-                m_countLabel->setText(QString("Товаров: %1").arg(count));
-            });
-    connect(m_model, &ShoppingListModel::errorOccurred,
-            this, &MainWindow::showError);
-
-    // Таймер обновляет часы в интерфейсе раз в секунду.
-    connect(&m_clockTimer, &QTimer::timeout, this, [this]() {
-        m_clockLabel->setText("Время: " + QTime::currentTime().toString("HH:mm:ss"));
+    connect(m_model, &ShoppingListModel::itemAdded, this, [this](const QString &name) {
+        auto *item = new QStandardItem(name + "  × " + m_quantityEdit->text());
+        item->setCheckable(true);
+        item->setEditable(false);
+        m_itemModel->appendRow(item);
+        updateProgress();
+        showNotification("Добавлен товар: " + name);
     });
-    m_clockTimer.start(1000);
+    connect(m_model, &ShoppingListModel::itemRemoved, this, [this](const QString &name) {
+        for (int row = 0; row < m_itemModel->rowCount(); ++row) {
+            if (m_itemModel->item(row)->text().startsWith(name + "  × ")) {
+                m_itemModel->removeRow(row);
+                break;
+            }
+        }
+        updateProgress();
+    });
+    connect(m_model, &ShoppingListModel::errorOccurred, this, &MainWindow::showError);
+    connect(m_itemModel, &QStandardItemModel::itemChanged,
+            this, [this](QStandardItem *) { updateProgress(); });
 
-    // Сохраняем соединение, чтобы при необходимости заменить обработчик.
-    m_itemAddedNotificationConn =
-        connect(m_model, &ShoppingListModel::itemAdded, this,
-                [this](const QString &name) {
-                    m_statusLabel->setText("Добавлен товар: " + name);
-                });
-
-    // Весь интерфейс прокручивается, чтобы нижние вкладки лабораторных были доступны.
-    auto *scrollArea = new QScrollArea(this);
-    scrollArea->setWidgetResizable(true);
-    scrollArea->setWidget(central);
-    setCentralWidget(scrollArea);
+    qApp->installEventFilter(this);
+    updateProgress();
 }
 
 MainWindow::~MainWindow()
 {
-    m_clockTimer.stop();
-    qDebug() << "MainWindow destroyed";
+    qApp->removeEventFilter(this);
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    Q_UNUSED(watched);
+    if (event->type() != QEvent::KeyPress)
+        return QMainWindow::eventFilter(watched, event);
+
+    auto *key = static_cast<QKeyEvent *>(event);
+    if (!(key->modifiers() & Qt::ControlModifier))
+        return QMainWindow::eventFilter(watched, event);
+
+    if (key->key() == Qt::Key_S) {
+        saveList();
+        return true;
+    }
+    if (key->key() == Qt::Key_N) {
+        clearList();
+        return true;
+    }
+    if (key->key() == Qt::Key_F) {
+        m_searchEdit->setFocus();
+        m_searchEdit->selectAll();
+        return true;
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::addCurrentItem()
 {
-    m_model->addItem(m_itemEdit->text());
+    const QString name = m_itemEdit->text().trimmed();
+    if (name.isEmpty()) {
+        showError("Введите название товара.");
+        return;
+    }
+    m_model->addItem(name);
     m_itemEdit->clear();
     m_itemEdit->setFocus();
 }
 
 void MainWindow::removeSelectedItem()
 {
-    if (!m_itemList->currentItem()) {
-        showError("Сначала выберите товар в списке.");
+    const QModelIndex proxyIndex = m_itemList->currentIndex();
+    if (!proxyIndex.isValid()) {
+        showError("Сначала выберите товар.");
         return;
     }
-    m_model->removeItem(m_itemList->currentItem()->text());
+    const QModelIndex sourceIndex = m_proxyModel->mapToSource(proxyIndex);
+    const QString display = m_itemModel->itemFromIndex(sourceIndex)->text();
+    const QString name = display.section("  × ", 0, 0);
+    m_model->removeItem(name);
+}
+
+void MainWindow::clearList()
+{
+    m_itemModel->clear();
+    // Сброс модели предметной области выполняется через удаление всех записей.
+    const QStringList names = m_model->items();
+    for (const QString &name : names)
+        m_model->removeItem(name);
+    updateProgress();
+    showNotification("Список очищен");
+}
+
+void MainWindow::saveList()
+{
+    const QString path = QFileDialog::getSaveFileName(
+        this, "Сохранить список покупок", "shopping-list.txt", "Текстовые файлы (*.txt)");
+    if (path.isEmpty())
+        return;
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        showError("Не удалось сохранить файл.");
+        return;
+    }
+    QTextStream stream(&file);
+    for (int row = 0; row < m_itemModel->rowCount(); ++row) {
+        const auto *item = m_itemModel->item(row);
+        stream << (item->checkState() == Qt::Checked ? "[x] " : "[ ] ")
+               << item->text() << "\n";
+    }
+    showNotification("Список сохранён");
+}
+
+void MainWindow::updateProgress()
+{
+    int done = 0;
+    const int total = m_itemModel->rowCount();
+    for (int row = 0; row < total; ++row) {
+        if (m_itemModel->item(row)->checkState() == Qt::Checked)
+            ++done;
+    }
+    m_countLabel->setText(QString("Куплено: %1 из %2").arg(done).arg(total));
+    m_progress->setProgress(done, total);
 }
 
 void MainWindow::showError(const QString &message)
 {
-    m_statusLabel->setText("Ошибка: " + message);
-    qDebug() << "Ошибка:" << message;
+    showNotification(message);
 }
 
-void MainWindow::refreshList()
+void MainWindow::showNotification(const QString &message)
 {
-    m_itemList->clear();
-    m_itemList->addItems(m_model->items());
-    m_statusLabel->setText("Список обновлён");
-}
-
-void MainWindow::moveInputField()
-{
-    QHBoxLayout *oldLayout = m_inputIsInAlternatePanel
-            ? qobject_cast<QHBoxLayout *>(m_alternatePanel->layout())
-            : qobject_cast<QHBoxLayout *>(m_inputPanel->layout());
-    QWidget *newParent = m_inputIsInAlternatePanel ? m_inputPanel : m_alternatePanel;
-    QHBoxLayout *newLayout = qobject_cast<QHBoxLayout *>(newParent->layout());
-
-    oldLayout->removeWidget(m_itemEdit);
-    m_itemEdit->setParent(newParent);
-    newLayout->addWidget(m_itemEdit);
-    m_itemEdit->show();
-
-    m_inputIsInAlternatePanel = !m_inputIsInAlternatePanel;
-    qDebug() << "Родитель поля ввода изменён на:" << newParent->objectName();
-}
-
-void MainWindow::deleteTemporaryPanel()
-{
-    if (m_temporaryPanel) {
-        qDebug() << "TemporaryPanel scheduled for deletion";
-        m_temporaryPanel->deleteLater();
-    } else {
-        m_statusLabel->setText("Временная панель уже удалена");
-    }
-}
-
-void MainWindow::toggleNotificationTarget()
-{
-    if (m_itemAddedNotificationConn)
-        disconnect(m_itemAddedNotificationConn);
-
-    m_notificationsInTitle = !m_notificationsInTitle;
-
-    if (m_notificationsInTitle) {
-        m_itemAddedNotificationConn =
-            connect(m_model, &ShoppingListModel::itemAdded, this,
-                    [this](const QString &name) {
-                        setWindowTitle("Список покупок — добавлен: " + name);
-                    });
-        m_statusLabel->setText("Уведомления о добавлении выводятся в заголовок.");
-    } else {
-        m_itemAddedNotificationConn =
-            connect(m_model, &ShoppingListModel::itemAdded, this,
-                    [this](const QString &name) {
-                        m_statusLabel->setText("Добавлен товар: " + name);
-                    });
-        setWindowTitle("Список покупок");
-        m_statusLabel->setText("Уведомления о добавлении выводятся в строку состояния.");
-    }
-
-    qDebug() << "Обработчик itemAdded переподключён. Заголовок:"
-             << m_notificationsInTitle;
+    m_statusLabel->setText(message);
+    auto *effect = new QGraphicsOpacityEffect(m_statusLabel);
+    m_statusLabel->setGraphicsEffect(effect);
+    auto *animation = new QPropertyAnimation(effect, "opacity", effect);
+    animation->setDuration(450);
+    animation->setStartValue(0.35);
+    animation->setEndValue(1.0);
+    animation->start(QAbstractAnimation::DeleteWhenStopped);
 }
