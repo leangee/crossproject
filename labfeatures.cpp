@@ -302,11 +302,12 @@ LabFeaturesWidget::LabFeaturesWidget(QWidget *parent) : QWidget(parent)
     auto *spinColor = new QPushButton("Цвет спиннера",animation);
     auto *notify = new QPushButton("Уведомление",animation);
     auto *dialog = new QPushButton("Диалог",animation);
-    auto *box = new QLabel("Анимируемый блок",animation);
-    box->setAlignment(Qt::AlignCenter); box->setMinimumSize(120,50);
+    auto *box = new QLabel("Анимируемый блок",scene);
+    box->setAlignment(Qt::AlignCenter); box->setGeometry(10,10,120,50);
     box->setStyleSheet("background:#e67e22;border-radius:6px;color:white;");
-    animButtons->addWidget(spin); animButtons->addWidget(fade); animButtons->addWidget(group);\n    animButtons->addWidget(spinColor); animButtons->addWidget(notify); animButtons->addWidget(dialog);
-    al->addLayout(animButtons); al->addWidget(spinner,0,Qt::AlignHCenter); al->addWidget(box,0,Qt::AlignLeft);
+    animButtons->addWidget(spin); animButtons->addWidget(fade); animButtons->addWidget(group);
+    animButtons->addWidget(spinColor); animButtons->addWidget(notify); animButtons->addWidget(dialog);
+    al->addLayout(animButtons);
     connect(spin,&QPushButton::clicked,animation,[spinner] {
         if(spinner->isVisible()) { spinner->stop(); spinner->hide(); }
         else spinner->start();
