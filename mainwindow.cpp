@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "shoppinglistmodel.h"
+#include "labfeatures.h"
 
 #include <QDebug>
 #include <QHBoxLayout>
@@ -109,6 +110,11 @@ MainWindow::MainWindow(QWidget *parent)
     QPushButton *deletePanelButton = new QPushButton("Удалить временную панель", central);
     mainLayout->addWidget(m_temporaryPanel);
     mainLayout->addWidget(deletePanelButton);
+
+    // Дополнительные вкладки объединяют практические темы лабораторных 4–8.
+    auto *labFeatures = new LabFeaturesWidget(central);
+    labFeatures->setMinimumHeight(360);
+    mainLayout->addWidget(labFeatures);
 
     connect(addButton, &QPushButton::clicked,
             this, &MainWindow::addCurrentItem);
