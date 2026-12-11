@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "shoppinglistmodel.h"
+#include "dataimporter.h"
 
 #include <QAbstractAnimation>
 #include <QAbstractItemView>
@@ -8,6 +9,15 @@
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+#include <QDir>
+#include <QThread>
+#include <QProgressBar>
+#include <QMetaObject>
 #include <QFont>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
@@ -115,9 +125,16 @@ MainWindow::MainWindow(QWidget *parent)
     auto *actions = new QHBoxLayout;
     auto *removeButton = new QPushButton("Удалить выбранный", central);
     auto *clearButton = new QPushButton("Очистить список", central);
+    auto *importButton = new QPushButton("Импорт TXT", central);
     actions->addWidget(removeButton);
     actions->addWidget(clearButton);
+    actions->addWidget(importButton);
     layout->addLayout(actions);
+    m_importProgress = new QProgressBar(central);
+    m_importProgress->setRange(0, 100);
+    m_importProgress->setValue(0);
+    m_importProgress->setFormat("Импорт: %p%");
+    layout->addWidget(m_importProgress);
 
     m_countLabel = new QLabel("Куплено: 0 из 0", central);
     layout->addWidget(m_countLabel);
@@ -134,6 +151,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_itemEdit, &QLineEdit::returnPressed, this, &MainWindow::addCurrentItem);
     connect(removeButton, &QPushButton::clicked, this, &MainWindow::removeSelectedItem);
     connect(clearButton, &QPushButton::clicked, this, &MainWindow::clearList);
+    connect(importButton, &QPushButton::clicked, this, &MainWindow::importItems);
     connect(m_searchEdit, &QLineEdit::textChanged,
             m_proxyModel, &QSortFilterProxyModel::setFilterFixedString);
 
@@ -144,6 +162,7 @@ MainWindow::MainWindow(QWidget *parent)
         m_itemModel->appendRow(item);
         updateProgress();
         showNotification("Добавлен товар: " + name);
+        saveData();
     });
     connect(m_model, &ShoppingListModel::itemRemoved, this, [this](const QString &name) {
         for (int row = 0; row < m_itemModel->rowCount(); ++row) {
@@ -153,17 +172,20 @@ MainWindow::MainWindow(QWidget *parent)
             }
         }
         updateProgress();
+        saveData();
     });
     connect(m_model, &ShoppingListModel::errorOccurred, this, &MainWindow::showError);
     connect(m_itemModel, &QStandardItemModel::itemChanged,
-            this, [this](QStandardItem *) { updateProgress(); });
+            this, [this](QStandardItem *) { updateProgress(); saveData(); });
 
     qApp->installEventFilter(this);
+    loadData();
     updateProgress();
 }
 
 MainWindow::~MainWindow()
 {
+    stopImporter();
     qApp->removeEventFilter(this);
 }
 
@@ -226,6 +248,7 @@ void MainWindow::clearList()
     for (const QString &name : names)
         m_model->removeItem(name);
     updateProgress();
+    saveData();
     showNotification("Список очищен");
 }
 
@@ -277,4 +300,135 @@ void MainWindow::showNotification(const QString &message)
     animation->setStartValue(0.35);
     animation->setEndValue(1.0);
     animation->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+void MainWindow::saveData()
+{
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (!QDir().mkpath(directory)) {
+        showNotification("Не удалось создать каталог данных");
+        return;
+    }
+
+    QJsonArray items;
+    for (int row = 0; row < m_itemModel->rowCount(); ++row) {
+        const QStandardItem *item = m_itemModel->item(row);
+        const QString text = item->text();
+        const QString name = text.section("  × ", 0, 0);
+        const int quantity = text.section("  × ", 1, 1).toInt();
+        items.append(QJsonObject{
+            {"name", name},
+            {"quantity", quantity > 0 ? quantity : 1},
+            {"bought", item->checkState() == Qt::Checked}
+        });
+    }
+
+    QFile file(QDir(directory).filePath("shopping-list.json"));
+    if (!file.open(QIODevice::WriteOnly)) {
+        showNotification("Не удалось сохранить данные: " + file.errorString());
+        return;
+    }
+    file.write(QJsonDocument(QJsonObject{{"items", items}}).toJson(QJsonDocument::Indented));
+}
+
+void MainWindow::loadData()
+{
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QFile file(QDir(directory).filePath("shopping-list.json"));
+    if (!file.exists() || !file.open(QIODevice::ReadOnly))
+        return;
+
+    QJsonParseError error;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        showNotification("Файл сохранения повреждён");
+        return;
+    }
+
+    const QJsonArray items = document.object().value("items").toArray();
+    for (const QJsonValue &value : items) {
+        const QJsonObject object = value.toObject();
+        const QString name = object.value("name").toString().trimmed();
+        if (name.isEmpty())
+            continue;
+        m_quantityEdit->setText(QString::number(qMax(1, object.value("quantity").toInt(1))));
+        m_model->addItem(name);
+        if (m_itemModel->rowCount() > 0)
+            m_itemModel->item(m_itemModel->rowCount() - 1)->setCheckState(
+                object.value("bought").toBool() ? Qt::Checked : Qt::Unchecked);
+    }
+    m_quantityEdit->setText("1");
+}
+
+void MainWindow::importItems()
+{
+    if (m_importThread)
+        return;
+
+    const QString path = QFileDialog::getOpenFileName(
+        this, "Импорт товаров", QString(), "Текстовые файлы (*.txt *.csv);;Все файлы (*)");
+    if (path.isEmpty())
+        return;
+
+    m_importThread = new QThread(this);
+    m_importer = new DataImporter;
+    m_importer->moveToThread(m_importThread);
+
+    connect(m_importThread, &QThread::started, this, [this, path]() {
+        QMetaObject::invokeMethod(m_importer, "importTextFile", Qt::QueuedConnection,
+                                  Q_ARG(QString, path));
+    });
+    connect(m_importer, &DataImporter::progressChanged,
+            m_importProgress, &QProgressBar::setValue, Qt::QueuedConnection);
+    connect(m_importer, &DataImporter::itemsReady,
+            this, &MainWindow::finishImport, Qt::QueuedConnection);
+    connect(m_importer, &DataImporter::errorOccurred,
+            this, &MainWindow::showError, Qt::QueuedConnection);
+    connect(m_importer, &DataImporter::itemsReady, m_importThread, &QThread::quit);
+    connect(m_importer, &DataImporter::errorOccurred, m_importThread, &QThread::quit);
+    connect(m_importThread, &QThread::finished, m_importer, &QObject::deleteLater);
+    connect(m_importThread, &QThread::finished, this, [this]() {
+        m_importThread->deleteLater();
+        m_importThread = nullptr;
+        m_importer = nullptr;
+        showNotification("Импорт завершён");
+    });
+
+    m_importProgress->setValue(0);
+    m_importThread->start();
+}
+
+void MainWindow::finishImport(const QStringList &items)
+{
+    int added = 0;
+    for (const QString &line : items) {
+        const QString name = line.trimmed();
+        if (name.isEmpty())
+            continue;
+        const int separator = name.lastIndexOf(';');
+        const QString product = separator >= 0 ? name.left(separator).trimmed() : name;
+        if (product.isEmpty())
+            continue;
+        const QString previousQuantity = m_quantityEdit->text();
+        m_quantityEdit->setText("1");
+        const int before = m_itemModel->rowCount();
+        m_model->addItem(product);
+        if (m_itemModel->rowCount() > before)
+            ++added;
+        m_quantityEdit->setText(previousQuantity);
+    }
+    saveData();
+    showNotification(QString("Импортировано товаров: %1").arg(added));
+}
+
+void MainWindow::stopImporter()
+{
+    if (!m_importThread)
+        return;
+    if (m_importer)
+        m_importer->cancel();
+    m_importThread->quit();
+    m_importThread->wait();
+    m_importThread = nullptr;
+    m_importer = nullptr;
 }
