@@ -405,12 +405,15 @@ void MainWindow::finishImport(const QStringList &items)
         const QString name = line.trimmed();
         if (name.isEmpty())
             continue;
-        const int separator = name.lastIndexOf(';');
-        const QString product = separator >= 0 ? name.left(separator).trimmed() : name;
+        const QStringList fields = name.split(QRegularExpression("[;,]"));
+        const QString product = fields.value(0).trimmed();
         if (product.isEmpty())
             continue;
+        QString quantity = fields.value(1, "1").trimmed();
+        if (!QRegularExpression("[1-9][0-9]{0,2}").match(quantity).hasMatch())
+            quantity = "1";
         const QString previousQuantity = m_quantityEdit->text();
-        m_quantityEdit->setText("1");
+        m_quantityEdit->setText(quantity);
         const int before = m_itemModel->rowCount();
         m_model->addItem(product);
         if (m_itemModel->rowCount() > before)
