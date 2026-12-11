@@ -3,6 +3,7 @@
 
 #include <QMainWindow>
 #include <QMetaObject>
+#include <QStringList>
 
 class QLabel;
 class QLineEdit;
@@ -12,6 +13,9 @@ class QSortFilterProxyModel;
 class QTimer;
 class ShoppingListModel;
 class ProgressWidget;
+class QThread;
+class QProgressBar;
+class DataImporter;
 
 class MainWindow : public QMainWindow
 {
@@ -30,10 +34,15 @@ private slots:
     void showError(const QString &message);
     void saveList();
     void clearList();
+    void importItems();
+    void finishImport(const QStringList &items);
 
 private:
     void updateProgress();
     void showNotification(const QString &message);
+    void loadData();
+    void saveData();
+    void stopImporter();
 
     ShoppingListModel *m_model;
     QStandardItemModel *m_itemModel;
@@ -45,6 +54,9 @@ private:
     QLabel *m_countLabel;
     QLabel *m_statusLabel;
     ProgressWidget *m_progress;
+    QProgressBar *m_importProgress;
+    QThread *m_importThread = nullptr;
+    DataImporter *m_importer = nullptr;
 };
 
 #endif // MAINWINDOW_H
