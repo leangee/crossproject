@@ -21,6 +21,8 @@ set(PROJECT_SOURCES
     shoppinglistmodel.h
     dataimporter.cpp
     dataimporter.h
+    logger.cpp
+    logger.h
 )
 
 if(QT_VERSION_MAJOR GREATER_EQUAL 6)
