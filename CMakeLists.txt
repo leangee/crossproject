@@ -34,6 +34,16 @@ else()
     )
 endif()
 
+if(QT_VERSION_MAJOR GREATER_EQUAL 6)
+    qt_add_resources(ShoppingList "app_files"
+        PREFIX "/"
+        FILES
+            assets/about.txt
+    )
+else()
+    target_sources(ShoppingList PRIVATE resources.qrc)
+endif()
+
 target_link_libraries(ShoppingList PRIVATE
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Gui
@@ -42,7 +52,23 @@ target_link_libraries(ShoppingList PRIVATE
 
 if(QT_VERSION_MAJOR EQUAL 6)
     qt_finalize_executable(ShoppingList)
+    qt_generate_deploy_app_script(
+        TARGET ShoppingList
+        OUTPUT_SCRIPT deploy_script
+        NO_UNSUPPORTED_PLATFORM_ERROR
+    )
+    install(SCRIPT ${deploy_script})
 endif()
+
+set(CPACK_PACKAGE_NAME "ShoppingList")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Qt Shopping List application")
+if(WIN32)
+    set(CPACK_GENERATOR "ZIP")
+else()
+    set(CPACK_GENERATOR "TGZ")
+endif()
+include(CPack)
 
 include(GNUInstallDirs)
 install(TARGETS ShoppingList
