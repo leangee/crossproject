@@ -7,3 +7,14 @@ release/
 moc_*
 *.exe
 .DS_Store
+
+# CMake build and deployment
+cmake-build-*/
+build/
+_dist/
+dist/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
