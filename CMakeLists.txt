@@ -52,12 +52,14 @@ target_link_libraries(ShoppingList PRIVATE
 
 if(QT_VERSION_MAJOR EQUAL 6)
     qt_finalize_executable(ShoppingList)
-    qt_generate_deploy_app_script(
-        TARGET ShoppingList
-        OUTPUT_SCRIPT deploy_script
-        NO_UNSUPPORTED_PLATFORM_ERROR
-    )
-    install(SCRIPT ${deploy_script})
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.3)
+        qt_generate_deploy_app_script(
+            TARGET ShoppingList
+            OUTPUT_SCRIPT deploy_script
+            NO_UNSUPPORTED_PLATFORM_ERROR
+        )
+        install(SCRIPT ${deploy_script})
+    endif()
 endif()
 
 set(CPACK_PACKAGE_NAME "ShoppingList")
