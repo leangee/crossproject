@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "logger.h"
 
 #include <QApplication>
 
@@ -7,6 +8,8 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationName("QtLabs");
     QCoreApplication::setApplicationName("ShoppingList");
+    AppLogger::install();
+    qInfo() << "Приложение запущено";
 
     MainWindow window;
     window.show();
