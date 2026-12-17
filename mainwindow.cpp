@@ -126,9 +126,11 @@ MainWindow::MainWindow(QWidget *parent)
     auto *removeButton = new QPushButton("Удалить выбранный", central);
     auto *clearButton = new QPushButton("Очистить список", central);
     auto *importButton = new QPushButton("Импорт TXT", central);
+    auto *aboutButton = new QPushButton("О программе", central);
     actions->addWidget(removeButton);
     actions->addWidget(clearButton);
     actions->addWidget(importButton);
+    actions->addWidget(aboutButton);
     layout->addLayout(actions);
     m_importProgress = new QProgressBar(central);
     m_importProgress->setRange(0, 100);
@@ -152,6 +154,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(removeButton, &QPushButton::clicked, this, &MainWindow::removeSelectedItem);
     connect(clearButton, &QPushButton::clicked, this, &MainWindow::clearList);
     connect(importButton, &QPushButton::clicked, this, &MainWindow::importItems);
+    connect(aboutButton, &QPushButton::clicked, this, [this] {
+        QFile resource(QStringLiteral(":/assets/about.txt"));
+        if (resource.open(QIODevice::ReadOnly | QIODevice::Text))
+            QMessageBox::about(this, QStringLiteral("О программе"), QString::fromUtf8(resource.readAll()));
+        else
+            showError(QStringLiteral("Не удалось прочитать встроенный ресурс"));
+    });
     connect(m_searchEdit, &QLineEdit::textChanged,
             m_proxyModel, &QSortFilterProxyModel::setFilterFixedString);
 
