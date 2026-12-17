@@ -98,6 +98,8 @@ MainWindow::MainWindow(QWidget *parent)
     m_itemEdit = new QLineEdit(central);
     m_itemEdit->setPlaceholderText("Название товара");
     m_itemEdit->setMaxLength(80);
+    m_itemEdit->setValidator(new QRegularExpressionValidator(
+        QRegularExpression("[^\\r\\n]{1,80}"), m_itemEdit));
     m_quantityEdit = new QLineEdit(central);
     m_quantityEdit->setPlaceholderText("Кол-во");
     m_quantityEdit->setMaximumWidth(85);
