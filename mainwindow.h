@@ -50,6 +50,7 @@ private:
     void stopImporter();
 
     QSqlDatabase m_database;
+    bool m_loadingData = false;
     ShoppingListModel *m_model;
     QStandardItemModel *m_itemModel;
     QSortFilterProxyModel *m_proxyModel;
