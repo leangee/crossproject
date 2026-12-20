@@ -15,6 +15,7 @@ class ShoppingListModel;
 class ProgressWidget;
 class QThread;
 class QProgressBar;
+class QComboBox;
 class DataImporter;
 
 class MainWindow : public QMainWindow
@@ -31,6 +32,8 @@ protected:
 private slots:
     void addCurrentItem();
     void removeSelectedItem();
+    void editSelectedItem();
+    void applyStatusFilter(int index);
     void showError(const QString &message);
     void saveList();
     void clearList();
@@ -49,6 +52,7 @@ private:
     QSortFilterProxyModel *m_proxyModel;
     QLineEdit *m_itemEdit;
     QLineEdit *m_searchEdit;
+    QComboBox *m_statusFilter;
     QLineEdit *m_quantityEdit;
     QListView *m_itemList;
     QLabel *m_countLabel;
