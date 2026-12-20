@@ -29,6 +29,9 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QMessageBox>
+#include <QMenu>
+#include <QToolBar>
+#include <QStatusBar>
 #include <QPainter>
 #include <QPropertyAnimation>
 #include <QPushButton>
@@ -164,6 +167,37 @@ MainWindow::MainWindow(QWidget *parent)
     layout->addWidget(m_statusLabel);
 
     setCentralWidget(central);
+
+    auto *fileMenu = menuBar()->addMenu("Файл");
+    auto *exportAction = fileMenu->addAction("Экспорт в TXT");
+    auto *importAction = fileMenu->addAction("Импорт TXT/CSV");
+    fileMenu->addSeparator();
+    auto *exitAction = fileMenu->addAction("Выход");
+
+    auto *editMenu = menuBar()->addMenu("Правка");
+    auto *clearAction = editMenu->addAction("Очистить список");
+    auto *searchAction = editMenu->addAction("Поиск");
+
+    auto *helpMenu = menuBar()->addMenu("Справка");
+    auto *aboutAction = helpMenu->addAction("О программе");
+
+    auto *toolBar = addToolBar("Основные действия");
+    toolBar->addAction(importAction);
+    toolBar->addAction(exportAction);
+    toolBar->addAction(clearAction);
+    toolBar->addAction(aboutAction);
+
+    statusBar()->showMessage("Готово");
+
+    connect(exportAction, &QAction::triggered, this, &MainWindow::saveList);
+    connect(importAction, &QAction::triggered, this, &MainWindow::importItems);
+    connect(exitAction, &QAction::triggered, this, &QWidget::close);
+    connect(clearAction, &QAction::triggered, this, &MainWindow::clearList);
+    connect(searchAction, &QAction::triggered, this, [this] {
+        m_searchEdit->setFocus();
+        m_searchEdit->selectAll();
+    });
+    connect(aboutAction, &QAction::triggered, aboutButton, &QPushButton::click);
 
     connect(addButton, &QPushButton::clicked, this, &MainWindow::addCurrentItem);
     connect(m_itemEdit, &QLineEdit::returnPressed, this, &MainWindow::addCurrentItem);
