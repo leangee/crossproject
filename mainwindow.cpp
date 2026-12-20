@@ -17,6 +17,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
+#include <QSqlQuery>
+#include <QSqlError>
+#include <QVariant>
 #include <QDir>
 #include <QThread>
 #include <QProgressBar>
@@ -290,7 +293,11 @@ MainWindow::MainWindow(QWidget *parent)
             this, [this](QStandardItem *) { updateProgress(); saveData(); });
 
     qApp->installEventFilter(this);
-    loadData();
+    if (initializeDatabase()) {
+        loadData();
+    } else {
+        showError("Не удалось открыть базу данных SQLite.");
+    }
     updateProgress();
 }
 
@@ -298,6 +305,8 @@ MainWindow::~MainWindow()
 {
     stopImporter();
     qApp->removeEventFilter(this);
+    if (m_database.isOpen())
+        m_database.close();
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -453,60 +462,135 @@ void MainWindow::showNotification(const QString &message)
     animation->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
-void MainWindow::saveData()
+bool MainWindow::initializeDatabase()
 {
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!QDir().mkpath(directory)) {
-        showNotification("Не удалось создать каталог данных");
+        qCritical() << "Не удалось создать каталог базы данных:" << directory;
+        return false;
+    }
+
+    m_database = QSqlDatabase::addDatabase("QSQLITE", "shopping_list_connection");
+    m_database.setDatabaseName(QDir(directory).filePath("shopping-list.sqlite"));
+    if (!m_database.open()) {
+        qCritical() << "Ошибка открытия SQLite:" << m_database.lastError().text();
+        return false;
+    }
+
+    QSqlQuery query(m_database);
+    if (!query.exec(
+            "CREATE TABLE IF NOT EXISTS shopping_items ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "name TEXT NOT NULL COLLATE NOCASE UNIQUE,"
+            "quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 999),"
+            "bought INTEGER NOT NULL DEFAULT 0 CHECK(bought IN (0, 1))"
+            ")")) {
+        qCritical() << "Ошибка создания таблицы:" << query.lastError().text();
+        return false;
+    }
+
+    // Однократный перенос ранее сохранённого списка из JSON в SQLite.
+    if (!query.exec("SELECT COUNT(*) FROM shopping_items") || !query.next())
+        return false;
+    if (query.value(0).toInt() == 0) {
+        const QString jsonPath = QDir(directory).filePath("shopping-list.json");
+        QFile jsonFile(jsonPath);
+        if (jsonFile.open(QIODevice::ReadOnly)) {
+            QJsonParseError parseError;
+            const QJsonDocument document = QJsonDocument::fromJson(jsonFile.readAll(), &parseError);
+            if (parseError.error == QJsonParseError::NoError && document.isObject()) {
+                const QJsonArray oldItems = document.object().value("items").toArray();
+                if (m_database.transaction()) {
+                    QSqlQuery insert(m_database);
+                    insert.prepare("INSERT OR IGNORE INTO shopping_items "
+                                   "(name, quantity, bought) VALUES (?, ?, ?)");
+                    for (const QJsonValue &value : oldItems) {
+                        const QJsonObject object = value.toObject();
+                        const QString name = object.value("name").toString().trimmed();
+                        const int quantity = qBound(1, object.value("quantity").toInt(1), 999);
+                        if (name.isEmpty())
+                            continue;
+                        insert.bindValue(0, name);
+                        insert.bindValue(1, quantity);
+                        insert.bindValue(2, object.value("bought").toBool() ? 1 : 0);
+                        if (!insert.exec())
+                            qWarning() << "Не удалось перенести товар:" << insert.lastError().text();
+                    }
+                    if (!m_database.commit()) {
+                        m_database.rollback();
+                        qWarning() << "Не удалось завершить перенос JSON в SQLite";
+                    }
+                }
+            }
+        }
+    }
+
+    qInfo() << "База SQLite открыта:" << m_database.databaseName();
+    return true;
+}
+
+void MainWindow::saveData()
+{
+    if (!m_database.isOpen())
+        return;
+
+    if (!m_database.transaction()) {
+        showNotification("Не удалось начать сохранение в SQLite");
         return;
     }
 
-    QJsonArray items;
+    QSqlQuery clearQuery(m_database);
+    if (!clearQuery.exec("DELETE FROM shopping_items")) {
+        m_database.rollback();
+        showNotification("Ошибка очистки таблицы: " + clearQuery.lastError().text());
+        return;
+    }
+
+    QSqlQuery insertQuery(m_database);
+    insertQuery.prepare("INSERT INTO shopping_items (name, quantity, bought) "
+                        "VALUES (:name, :quantity, :bought)");
     for (int row = 0; row < m_itemModel->rowCount(); ++row) {
         const QStandardItem *item = m_itemModel->item(row);
         const QString text = item->text();
-        const QString name = text.section("  × ", 0, 0);
-        const int quantity = text.section("  × ", 1, 1).toInt();
-        items.append(QJsonObject{
-            {"name", name},
-            {"quantity", quantity > 0 ? quantity : 1},
-            {"bought", item->checkState() == Qt::Checked}
-        });
+        const QString name = text.section("  × ", 0, 0).trimmed();
+        const int quantity = qBound(1, text.section("  × ", 1, 1).toInt(), 999);
+        insertQuery.bindValue(":name", name);
+        insertQuery.bindValue(":quantity", quantity);
+        insertQuery.bindValue(":bought", item->checkState() == Qt::Checked ? 1 : 0);
+        if (!insertQuery.exec()) {
+            m_database.rollback();
+            showNotification("Ошибка сохранения в SQLite: " + insertQuery.lastError().text());
+            return;
+        }
     }
 
-    QFile file(QDir(directory).filePath("shopping-list.json"));
-    if (!file.open(QIODevice::WriteOnly)) {
-        showNotification("Не удалось сохранить данные: " + file.errorString());
+    if (!m_database.commit()) {
+        m_database.rollback();
+        showNotification("Не удалось завершить сохранение в SQLite");
         return;
     }
-    file.write(QJsonDocument(QJsonObject{{"items", items}}).toJson(QJsonDocument::Indented));
 }
 
 void MainWindow::loadData()
 {
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QFile file(QDir(directory).filePath("shopping-list.json"));
-    if (!file.exists() || !file.open(QIODevice::ReadOnly))
+    if (!m_database.isOpen())
         return;
 
-    QJsonParseError error;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-    if (error.error != QJsonParseError::NoError || !document.isObject()) {
-        showNotification("Файл сохранения повреждён");
+    QSqlQuery query(m_database);
+    if (!query.exec("SELECT name, quantity, bought FROM shopping_items ORDER BY name COLLATE NOCASE")) {
+        showError("Не удалось прочитать базу данных: " + query.lastError().text());
         return;
     }
 
-    const QJsonArray items = document.object().value("items").toArray();
-    for (const QJsonValue &value : items) {
-        const QJsonObject object = value.toObject();
-        const QString name = object.value("name").toString().trimmed();
-        if (name.isEmpty())
-            continue;
-        m_quantityEdit->setText(QString::number(qMax(1, object.value("quantity").toInt(1))));
+    while (query.next()) {
+        const QString name = query.value(0).toString();
+        const int quantity = qBound(1, query.value(1).toInt(), 999);
+        m_quantityEdit->setText(QString::number(quantity));
         m_model->addItem(name);
-        if (m_itemModel->rowCount() > 0)
-            m_itemModel->item(m_itemModel->rowCount() - 1)->setCheckState(
-                object.value("bought").toBool() ? Qt::Checked : Qt::Unchecked);
+        const int row = m_itemModel->rowCount() - 1;
+        if (row >= 0)
+            m_itemModel->item(row)->setCheckState(
+                query.value(2).toInt() ? Qt::Checked : Qt::Unchecked);
     }
     m_quantityEdit->setText("1");
 }
