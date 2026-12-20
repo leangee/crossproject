@@ -30,6 +30,8 @@
 #include <QListView>
 #include <QMessageBox>
 #include <QMenu>
+#include <QMenuBar>
+#include <QAction>
 #include <QToolBar>
 #include <QStatusBar>
 #include <QPainter>
@@ -43,6 +45,40 @@
 #include <QTextStream>
 #include <QVBoxLayout>
 #include <QWidget>
+
+// Прокси-модель объединяет текстовый поиск, фильтр покупки и сортировку.
+class StatusFilterProxyModel : public QSortFilterProxyModel
+{
+public:
+    explicit StatusFilterProxyModel(QObject *parent = nullptr)
+        : QSortFilterProxyModel(parent)
+    {
+    }
+
+    void setStatusFilter(int status)
+    {
+        m_status = status;
+        invalidateFilter();
+    }
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
+    {
+        // Сначала учитываем обычный текстовый поиск.
+        if (!QSortFilterProxyModel::filterAcceptsRow(sourceRow, sourceParent))
+            return false;
+
+        if (m_status == 0)
+            return true;
+
+        const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
+        const bool bought = index.data(Qt::CheckStateRole).toInt() == Qt::Checked;
+        return m_status == 2 ? bought : !bought;
+    }
+
+private:
+    int m_status = 0; // 0 — все товары, 1 — не куплено, 2 — куплено
+};
 
 // Прогресс списка рисуется средствами QPainter.
 class ProgressWidget : public QWidget
