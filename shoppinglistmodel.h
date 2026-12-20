@@ -18,10 +18,12 @@ public:
 public slots:
     void addItem(const QString &name);
     void removeItem(const QString &name);
+    void updateItem(const QString &oldName, const QString &newName, int quantity);
 
 signals:
     void itemAdded(const QString &name);
     void itemRemoved(const QString &name);
+    void itemUpdated(const QString &oldName, const QString &newName, int quantity);
     void itemCountChanged(int count);
     void errorOccurred(const QString &message);
 
