@@ -7,6 +7,8 @@
 #include <QApplication>
 #include <QDebug>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QInputDialog>
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
@@ -112,14 +114,21 @@ MainWindow::MainWindow(QWidget *parent)
     addLayout->addWidget(addButton);
     layout->addLayout(addLayout);
 
+    auto *filterLayout = new QHBoxLayout;
     m_searchEdit = new QLineEdit(central);
     m_searchEdit->setPlaceholderText("Поиск по списку...");
     m_searchEdit->setMaxLength(80);
-    layout->addWidget(m_searchEdit);
+    filterLayout->addWidget(m_searchEdit, 1);
+    m_statusFilter = new QComboBox(central);
+    m_statusFilter->addItems({ "Все товары", "Не куплено", "Куплено" });
+    filterLayout->addWidget(m_statusFilter);
+    layout->addLayout(filterLayout);
 
+    m_proxyModel = new StatusFilterProxyModel(this);
     m_proxyModel->setSourceModel(m_itemModel);
     m_proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
     m_proxyModel->setFilterKeyColumn(0);
+    m_proxyModel->sort(0, Qt::AscendingOrder);
 
     m_itemList = new QListView(central);
     m_itemList->setModel(m_proxyModel);
@@ -128,10 +137,12 @@ MainWindow::MainWindow(QWidget *parent)
     layout->addWidget(m_itemList, 1);
 
     auto *actions = new QHBoxLayout;
+    auto *editButton = new QPushButton("Изменить выбранный", central);
     auto *removeButton = new QPushButton("Удалить выбранный", central);
     auto *clearButton = new QPushButton("Очистить список", central);
     auto *importButton = new QPushButton("Импорт TXT", central);
     auto *aboutButton = new QPushButton("О программе", central);
+    actions->addWidget(editButton);
     actions->addWidget(removeButton);
     actions->addWidget(clearButton);
     actions->addWidget(importButton);
@@ -156,7 +167,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(addButton, &QPushButton::clicked, this, &MainWindow::addCurrentItem);
     connect(m_itemEdit, &QLineEdit::returnPressed, this, &MainWindow::addCurrentItem);
+    connect(editButton, &QPushButton::clicked, this, &MainWindow::editSelectedItem);
     connect(removeButton, &QPushButton::clicked, this, &MainWindow::removeSelectedItem);
+    connect(m_statusFilter, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::applyStatusFilter);
     connect(clearButton, &QPushButton::clicked, this, &MainWindow::clearList);
     connect(importButton, &QPushButton::clicked, this, &MainWindow::importItems);
     connect(aboutButton, &QPushButton::clicked, this, [this] {
@@ -188,6 +202,18 @@ MainWindow::MainWindow(QWidget *parent)
         }
         updateProgress();
         saveData();
+    });
+    connect(m_model, &ShoppingListModel::itemUpdated, this,
+            [this](const QString &oldName, const QString &newName, int quantity) {
+        for (int row = 0; row < m_itemModel->rowCount(); ++row) {
+            QStandardItem *item = m_itemModel->item(row);
+            if (item->text().startsWith(oldName + "  × ")) {
+                item->setText(newName + "  × " + QString::number(quantity));
+                break;
+            }
+        }
+        saveData();
+        showNotification("Данные товара изменены");
     });
     connect(m_model, &ShoppingListModel::errorOccurred, this, &MainWindow::showError);
     connect(m_itemModel, &QStandardItemModel::itemChanged,
@@ -242,6 +268,33 @@ void MainWindow::addCurrentItem()
     m_itemEdit->setFocus();
 }
 
+void MainWindow::editSelectedItem()
+{
+    const QModelIndex proxyIndex = m_itemList->currentIndex();
+    if (!proxyIndex.isValid()) {
+        showError("Сначала выберите товар.");
+        return;
+    }
+    const QModelIndex sourceIndex = m_proxyModel->mapToSource(proxyIndex);
+    QStandardItem *item = m_itemModel->itemFromIndex(sourceIndex);
+    const QString oldDisplay = item->text();
+    const QString oldName = oldDisplay.section("  × ", 0, 0);
+    const int oldQuantity = oldDisplay.section("  × ", 1, 1).toInt();
+
+    bool nameAccepted = false;
+    const QString newName = QInputDialog::getText(
+        this, "Изменение товара", "Название:", QLineEdit::Normal,
+        oldName, &nameAccepted).trimmed();
+    if (!nameAccepted) return;
+
+    bool quantityAccepted = false;
+    const int quantity = QInputDialog::getInt(
+        this, "Изменение товара", "Количество:", oldQuantity,
+        1, 999, 1, &quantityAccepted);
+    if (!quantityAccepted) return;
+    m_model->updateItem(oldName, newName, quantity);
+}
+
 void MainWindow::removeSelectedItem()
 {
     const QModelIndex proxyIndex = m_itemList->currentIndex();
@@ -252,7 +305,17 @@ void MainWindow::removeSelectedItem()
     const QModelIndex sourceIndex = m_proxyModel->mapToSource(proxyIndex);
     const QString display = m_itemModel->itemFromIndex(sourceIndex)->text();
     const QString name = display.section("  × ", 0, 0);
-    m_model->removeItem(name);
+    const auto answer = QMessageBox::question(
+        this, "Подтверждение удаления",
+        "Удалить товар «" + name + "»?",
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer == QMessageBox::Yes)
+        m_model->removeItem(name);
+}
+
+void MainWindow::applyStatusFilter(int index)
+{
+    static_cast<StatusFilterProxyModel *>(m_proxyModel)->setStatusFilter(index);
 }
 
 void MainWindow::clearList()
