@@ -81,7 +81,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
       m_model(new ShoppingListModel(this)),
       m_itemModel(new QStandardItemModel(this)),
-      m_proxyModel(new QSortFilterProxyModel(this))
+      m_proxyModel(nullptr)
 {
     setWindowTitle("Список покупок");
     resize(620, 680);
