@@ -53,3 +53,26 @@ void ShoppingListModel::removeItem(const QString &name)
     emit itemRemoved(removedName);
     emit itemCountChanged(m_items.size());
 }
+
+
+void ShoppingListModel::updateItem(const QString &oldName, const QString &newName, int quantity)
+{
+    const QString cleanedName = newName.trimmed();
+    if (cleanedName.isEmpty() || quantity < 1 || quantity > 999) {
+        emit errorOccurred("Введите корректное название и количество от 1 до 999.");
+        return;
+    }
+    const int index = m_items.indexOf(oldName);
+    if (index < 0) {
+        emit errorOccurred("Товар для редактирования не найден.");
+        return;
+    }
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (i != index && m_items.at(i).compare(cleanedName, Qt::CaseInsensitive) == 0) {
+            emit errorOccurred("Товар с таким названием уже есть в списке.");
+            return;
+        }
+    }
+    m_items[index] = cleanedName;
+    emit itemUpdated(oldName, cleanedName, quantity);
+}
