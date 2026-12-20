@@ -492,7 +492,9 @@ bool MainWindow::initializeDatabase()
     // Однократный перенос ранее сохранённого списка из JSON в SQLite.
     if (!query.exec("SELECT COUNT(*) FROM shopping_items") || !query.next())
         return false;
-    if (query.value(0).toInt() == 0) {
+    const bool databaseIsEmpty = query.value(0).toInt() == 0;
+    query.finish();
+    if (databaseIsEmpty) {
         const QString jsonPath = QDir(directory).filePath("shopping-list.json");
         QFile jsonFile(jsonPath);
         if (jsonFile.open(QIODevice::ReadOnly)) {
@@ -531,7 +533,7 @@ bool MainWindow::initializeDatabase()
 
 void MainWindow::saveData()
 {
-    if (!m_database.isOpen())
+    if (m_loadingData || !m_database.isOpen())
         return;
 
     if (!m_database.transaction()) {
@@ -576,8 +578,10 @@ void MainWindow::loadData()
     if (!m_database.isOpen())
         return;
 
+    m_loadingData = true;
     QSqlQuery query(m_database);
     if (!query.exec("SELECT name, quantity, bought FROM shopping_items ORDER BY name COLLATE NOCASE")) {
+        m_loadingData = false;
         showError("Не удалось прочитать базу данных: " + query.lastError().text());
         return;
     }
@@ -592,6 +596,8 @@ void MainWindow::loadData()
             m_itemModel->item(row)->setCheckState(
                 query.value(2).toInt() ? Qt::Checked : Qt::Unchecked);
     }
+    query.finish();
+    m_loadingData = false;
     m_quantityEdit->setText("1");
 }
 
