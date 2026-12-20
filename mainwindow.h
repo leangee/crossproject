@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QMetaObject>
 #include <QStringList>
+#include <QSqlDatabase>
 
 class QLabel;
 class QLineEdit;
@@ -43,10 +44,12 @@ private slots:
 private:
     void updateProgress();
     void showNotification(const QString &message);
+    bool initializeDatabase();
     void loadData();
     void saveData();
     void stopImporter();
 
+    QSqlDatabase m_database;
     ShoppingListModel *m_model;
     QStandardItemModel *m_itemModel;
     QSortFilterProxyModel *m_proxyModel;
