@@ -518,6 +518,7 @@ bool MainWindow::initializeDatabase()
                         if (!insert.exec())
                             qWarning() << "Не удалось перенести товар:" << insert.lastError().text();
                     }
+                    insert.finish();
                     if (!m_database.commit()) {
                         m_database.rollback();
                         qWarning() << "Не удалось завершить перенос JSON в SQLite";
