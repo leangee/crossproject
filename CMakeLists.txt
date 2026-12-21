@@ -10,6 +10,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
+include(CTest)
+
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core Gui Widgets Sql)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Widgets Sql)
 
@@ -63,6 +65,10 @@ if(QT_VERSION_MAJOR EQUAL 6)
         )
         install(SCRIPT ${deploy_script})
     endif()
+endif()
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
 endif()
 
 set(CPACK_PACKAGE_NAME "ShoppingList")
