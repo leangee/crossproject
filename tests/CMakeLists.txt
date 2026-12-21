@@ -7,6 +7,7 @@ add_executable(test_shoppinglistmodel
     ../shoppinglistmodel.cpp
     ../shoppinglistmodel.h
 )
+target_include_directories(test_shoppinglistmodel PRIVATE ..)
 target_link_libraries(test_shoppinglistmodel PRIVATE
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Test
@@ -18,6 +19,7 @@ add_executable(test_dataimporter
     ../dataimporter.cpp
     ../dataimporter.h
 )
+target_include_directories(test_dataimporter PRIVATE ..)
 target_link_libraries(test_dataimporter PRIVATE
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Test
