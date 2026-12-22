@@ -1,4 +1,4 @@
-
+л
 name: Build ShoppingList
 
 on:
@@ -34,7 +34,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4.4.1
+        uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.0'
           host: ${{ matrix.qt-host }}
