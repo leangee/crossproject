@@ -35,17 +35,16 @@ jobs:
         with:
           python-version: '3.14'
 
-      - name: Show Python version
-        run: python --version
-
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.0'
           host: ${{ matrix.qt-host }}
           target: desktop
-          modules: 'qtsql'
           setup-python: false
+          aqtversion: '==3.3.*'
+          py7zrversion: '==1.1.0'
+          cache: false
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
