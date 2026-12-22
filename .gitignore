@@ -1,0 +1,16 @@
+# CMake build directories
+/build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# Generated Qt files
+*_autogen/
+*.moc
+
+# IDE and OS files
+.DS_Store
+.idea/
+.vscode/
