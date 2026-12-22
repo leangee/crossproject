@@ -22,3 +22,9 @@ compile_commands.json
 # Application logs
 *.log
 shopping-list.log
+
+# Local diagnostics
+asan/
+coverage/
+*.gcda
+*.gcno
