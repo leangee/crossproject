@@ -34,12 +34,13 @@ jobs:
           python-version: '3.12'
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.4.1
         with:
           version: '6.12.0'
           host: ${{ matrix.qt-host }}
           target: desktop
           modules: 'qtsql'
+          setup-python: false
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -56,3 +57,4 @@ jobs:
           name: ShoppingList-${{ matrix.os }}
           path: build/
           if-no-files-found: error
+
