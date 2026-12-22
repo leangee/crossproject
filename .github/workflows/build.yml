@@ -35,6 +35,13 @@ jobs:
         with:
           python-version: '3.14'
 
+      - name: Check available Qt versions on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python -m aqt list-qt windows desktop
+          python -m aqt list-qt windows desktop --arch win64_msvc2022_64
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
